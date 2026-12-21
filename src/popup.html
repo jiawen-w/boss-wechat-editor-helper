@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>公众号编辑求职筛选助手</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div>
+        <h1 class="title">公众号编辑筛选助手</h1>
+        <p class="subtitle">当前默认仅投兼职（公众号运营 / AI编辑），限 AI / 互联网 / 教育方向。</p>
+      </div>
+    </header>
+
+    <section class="stats-bar">
+      <div class="stat">
+        <span class="stat-label">今日已投</span>
+        <span class="stat-value accent" id="stat-today-applied">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">今日命中</span>
+        <span class="stat-value" id="stat-today-matched">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">累计已投</span>
+        <span class="stat-value" id="stat-total-applied">0</span>
+      </div>
+    </section>
+
+    <section class="quick-links">
+      <span class="section-label">快捷打开 Boss 直聘搜索</span>
+      <div class="link-row">
+        <a class="link-btn" href="https://www.zhipin.com/web/geek/jobs?query=%E5%85%BC%E8%81%8C%E5%85%AC%E4%BC%97%E5%8F%B7%E8%BF%90%E8%90%A5&city=100010000" target="_blank">兼职·公众号运营</a>
+        <a class="link-btn" href="https://www.zhipin.com/web/geek/jobs?query=%E5%85%BC%E8%81%8CAI%E7%BC%96%E8%BE%91&city=100010000" target="_blank">兼职·AI编辑</a>
+        <a class="link-btn" href="https://www.zhipin.com/web/geek/jobs?query=%E5%85%AC%E4%BC%97%E5%8F%B7%E7%BA%A6%E7%A8%BF&city=100010000" target="_blank">全国·公众号约稿</a>
+      </div>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button type="button" class="tab is-active" data-tab="rules">筛选规则</button>
+      <button type="button" class="tab" data-tab="history">已投记录</button>
+      <button type="button" class="tab" data-tab="ai">AI 复核（可选）</button>
+    </nav>
+
+    <main class="tab-panels">
+      <!-- 筛选规则 -->
+      <section class="panel is-active" id="panel-rules">
+        <div class="field-group">
+          <label class="switch-row">
+            <span>严格模式（宁缺毋滥，非纯公众号编辑跳过）</span>
+            <input type="checkbox" id="cfg-strictMode">
+          </label>
+          <label class="switch-row">
+            <span>允许兼职 / 远程 / 约稿（不限地域）</span>
+            <input type="checkbox" id="cfg-allowPartTime">
+          </label>
+          <label class="switch-row">
+            <span>允许全职（仅限北京市海淀区）</span>
+            <input type="checkbox" id="cfg-allowHaidianFullTime">
+          </label>
+          <label class="switch-row">
+            <span>限定主赛道（排除医院/医美/房产等偏门行业）</span>
+            <input type="checkbox" id="cfg-restrictDomains">
+          </label>
+          <div class="domain-checks">
+            <label><input type="checkbox" id="cfg-allowDomainAI"> AI方向</label>
+            <label><input type="checkbox" id="cfg-allowDomainInternet"> 互联网方向</label>
+            <label><input type="checkbox" id="cfg-allowDomainEducation"> 教育方向</label>
+          </div>
+          <label class="switch-row">
+            <span>排除实习岗位</span>
+            <input type="checkbox" id="cfg-excludeIntern">
+          </label>
+          <label class="switch-row">
+            <span>排除猎头岗位</span>
+            <input type="checkbox" id="cfg-excludeHeadhunter">
+          </label>
+          <label class="switch-row">
+            <span>排除较久未活跃 Boss</span>
+            <input type="checkbox" id="cfg-excludeInactiveBoss">
+          </label>
+          <label class="switch-row">
+            <span>自动向下翻页加载更多（Ajax 滚动）</span>
+            <input type="checkbox" id="cfg-autoNextPage">
+          </label>
+          <label class="switch-row">
+            <span>同公司去重（永久记忆，投过绝不重投）</span>
+            <input type="checkbox" id="cfg-dedupSameCompany">
+          </label>
+          <label class="switch-row">
+            <span>每天定时自动打开页面投递（默认 30 个）</span>
+            <input type="checkbox" id="cfg-dailyAutoEnabled">
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <label class="input-field">
+            <span>每日自动执行时间</span>
+            <input type="time" id="cfg-dailyAutoTime" value="09:30">
+          </label>
+          <div class="input-field" style="justify-content:flex-end;">
+            <button type="button" class="btn-ghost" id="btn-run-daily-now" style="height:32px;">立即测试每日任务</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <label class="input-field">
+            <span>月综合下限（元/月）</span>
+            <input type="number" id="cfg-minMonthlySalary" min="0" max="50000" step="500">
+          </label>
+          <label class="input-field">
+            <span>单篇/单条最低（元）</span>
+            <input type="number" id="cfg-minPerArticlePrice" min="0" max="2000" step="10">
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <label class="input-field">
+            <span>每日投递上限</span>
+            <input type="number" id="cfg-dailyLimit" min="1" max="140" step="1">
+          </label>
+          <label class="input-field">
+            <span>单次最多扫描数（0不限）</span>
+            <input type="number" id="cfg-maxScanJobs" min="0" max="2000" step="10">
+          </label>
+        </div>
+
+        <label class="input-field">
+          <span>多关键词轮巡词表（每行一条，格式：北京:关键词 或 全国:关键词）</span>
+          <textarea id="cfg-searchKeywords" rows="5"></textarea>
+        </label>
+
+        <div class="grid-2">
+          <label class="input-field">
+            <span>每词最多扫描数</span>
+            <input type="number" id="cfg-maxJobsPerKeyword" min="15" max="500" step="15">
+          </label>
+          <label class="input-field">
+            <span>投递间隔（秒）</span>
+            <div class="range-pair">
+              <input type="number" id="cfg-minDelaySec" min="2" max="30" step="1">
+              <span>至</span>
+              <input type="number" id="cfg-maxDelaySec" min="3" max="60" step="1">
+            </div>
+          </label>
+        </div>
+
+        <label class="input-field">
+          <span>额外排除词（用逗号分隔）</span>
+          <input type="text" id="cfg-customExcludeKeywords" placeholder="例如：医美，保险，外包驻场">
+        </label>
+
+        <div class="panel-footer">
+          <span class="save-hint" id="save-hint"></span>
+          <button type="button" class="btn-primary" id="btn-save-rules">保存配置</button>
+        </div>
+      </section>
+
+      <!-- 已投记录 -->
+      <section class="panel" id="panel-history">
+        <div class="history-toolbar">
+          <span class="muted" id="history-count">共 0 条记录</span>
+          <div class="toolbar-actions">
+            <button type="button" class="btn-ghost" id="btn-export-csv">导出 CSV</button>
+            <button type="button" class="btn-ghost danger" id="btn-clear-history">清空</button>
+          </div>
+        </div>
+        <ul class="history-list" id="history-list"></ul>
+      </section>
+
+      <!-- AI 二次复核 -->
+      <section class="panel" id="panel-ai">
+        <p class="help-text">
+          本地规则已覆盖绝大多数岗位。若希望在投递前对模糊 JD 增加一道大模型语义审核，可在此填入兼容 OpenAI 格式的接口。密钥仅保存在本机浏览器中。
+        </p>
+        <label class="switch-row">
+          <span>启用 AI 二次复核</span>
+          <input type="checkbox" id="cfg-aiEnabled">
+        </label>
+        <label class="input-field">
+          <span>API Base URL</span>
+          <input type="text" id="cfg-aiBase" placeholder="https://api.openai.com/v1">
+        </label>
+        <label class="input-field">
+          <span>API Key</span>
+          <input type="password" id="cfg-aiKey" placeholder="sk-...">
+        </label>
+        <label class="input-field">
+          <span>模型名称</span>
+          <input type="text" id="cfg-aiModel" placeholder="gpt-4o-mini">
+        </label>
+        <div class="panel-footer">
+          <span class="save-hint" id="save-ai-hint"></span>
+          <button type="button" class="btn-primary" id="btn-save-ai">保存 AI 配置</button>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="filter-engine.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
