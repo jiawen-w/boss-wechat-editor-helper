@@ -141,6 +141,7 @@
       degreeName: raw.jobDegree || '',
       jobLabels: Array.isArray(raw.jobLabels) ? raw.jobLabels : [],
       skills: Array.isArray(raw.skills) ? raw.skills : [],
+      welfareList: Array.isArray(raw.welfareList) ? raw.welfareList : [],
       brandName: raw.brandName || '',
       brandIndustry: raw.brandIndustry || '',
       brandScale: raw.brandScaleName || '',

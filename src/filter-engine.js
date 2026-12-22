@@ -213,11 +213,30 @@
   const PART_TIME_SALARY_REGEX = /(元\/天|元\/时|元\/小时|元\/篇|元\/次|元\/周|元\/千字|\/天|\/时|\/篇|\/次)/i;
 
   const PART_TIME_JD_POSITIVE = [
-    '兼职', '不坐班', '无需坐班', '不用坐班', '远程办公', '居家办公', '线上办公', '按篇结算', '按篇计费', '按字数', '稿费', '长期约稿', '自由撰稿'
+    '招聘兼职', '招兼职', '兼职岗位', '兼职编辑', '兼职运营', '兼职撰稿', '兼职写手', '可兼职', '支持兼职', '接受兼职',
+    '不坐班', '无需坐班', '不用坐班', '远程办公', '居家办公', '线上办公', '可远程', '全远程',
+    '按篇结算', '按篇计费', '按字数', '长期约稿', '自由撰稿', '线上兼职'
   ];
 
   const PART_TIME_JD_NEGATIVE = [
-    '仅限全职', '不接受兼职', '不招兼职', '非兼职', '必须坐班', '全职坐班'
+    '仅限全职', '不接受兼职', '不招兼职', '非兼职', '必须坐班', '全职坐班',
+    '线下坐班', '需坐班', '需要坐班', '线下办公', '现场办公', '到岗办公'
+  ];
+
+  // 明显的“管理/对接外部兼职作者”误导句（属于全职岗位职责，不能把岗位本身误判为兼职）
+  const JD_MANAGE_FREELANCER_REGEX = /(?:对接|管理|招募|统筹|审核|联络|维护|寻找|培养|核算|发放)(?:外部|线上)?(?:兼职|写手|作者|撰稿|稿费)/g;
+
+  // 福利列表中的典型全职坐班信号
+  const FULL_TIME_WELFARE_KEYWORDS = [
+    '五险一金', '六险一金', '年终奖', '股票期权', '补充医疗', '带薪年假',
+    '员工旅游', '定期体检', '餐补', '交通补助', '房补', '包住', '包吃', '加班补助'
+  ];
+
+  // JD 正文中的典型全职坐班信号
+  const FULL_TIME_JD_SIGNALS = [
+    '五险一金', '六险一金', '缴纳社保', '入职五险', '试用期', '转正',
+    '朝九晚六', '早九晚六', '早9晚6', '9:00-18:00', '9:30-18:30', '大小周',
+    '做五休二', '打卡', '考勤', '年终奖', '13薪', '14薪', '带薪年假', '全职'
   ];
 
   // 三大允许赛道词库（结合个人简历：AI/科技产业、互联网/大厂内容、教育/知识出版）
@@ -420,32 +439,91 @@
   }
 
   /**
+   * 检测是否为明确的全职坐班岗位（防止外地全职混入兼职）
+   */
+  function detectFullTimeOnSite(job) {
+    const title = normalizeText(job.jobName);
+    const salary = normalizeText(job.salary);
+    const jd = normalizeText(job.jobDescription);
+    const welfare = normalizeText((job.welfareList || []).join(' '));
+
+    const explicitPartTimeTitle = Boolean(includesAny(title, PART_TIME_TITLE_KEYWORDS));
+    const hasPartTimeSalary = PART_TIME_SALARY_REGEX.test(salary);
+
+    // 1. 标题明确写全职/坐班，且没写兼职/远程
+    if (!explicitPartTimeTitle && (title.includes('全职') || title.includes('坐班'))) {
+      return '标题标明全职/坐班';
+    }
+    // 2. 薪资带 13薪/14薪 等年薪制
+    if (/·\d+薪/.test(salary)) {
+      return `薪资含年薪制（${job.salary}）`;
+    }
+    // 3. 福利标签含五险一金/年终奖/带薪年假等全职福利（标题未明确写兼职/远程时）
+    const welfareHit = includesAny(welfare, FULL_TIME_WELFARE_KEYWORDS);
+    if (welfareHit && !explicitPartTimeTitle && !hasPartTimeSalary) {
+      return `含全职福利「${welfareHit}」`;
+    }
+    // 4. JD 含明确拒绝兼职或必须坐班（先剔除“无需坐班/不需要坐班/不坐班”防止子串误匹配）
+    const jdForNegCheck = jd.replace(/(?:无需|不需要|不用|不必|无须)坐班/g, '');
+    const negHit = includesAny(jdForNegCheck, PART_TIME_JD_NEGATIVE);
+    if (negHit) {
+      return `JD 标明「${negHit}」`;
+    }
+    // 5. JD 含五险一金/试用期/朝九晚六/打卡考勤等全职坐班信号（标题未明确写兼职/远程时）
+    if (!explicitPartTimeTitle && !hasPartTimeSalary) {
+      const ftJdHit = includesAny(jd, FULL_TIME_JD_SIGNALS);
+      if (ftJdHit) {
+        return `JD 含全职坐班信号「${ftJdHit}」`;
+      }
+    }
+    // 6. 薪资为典型全职月薪（>= 5K）且标题与标签均无兼职/远程线索（仅在初筛或 JD 无明确远程/不坐班时判定）
+    const kMatch = salary.match(/(\d+(?:\.\d+)?)\s*(?:[-~至到]\s*(\d+(?:\.\d+)?))?\s*k/);
+    if (kMatch && !explicitPartTimeTitle) {
+      const hiK = Math.max(parseFloat(kMatch[1]), kMatch[2] ? parseFloat(kMatch[2]) : parseFloat(kMatch[1]));
+      const labels = normalizeText([...(job.jobLabels || []), ...(job.skills || [])].join(' '));
+      const hasLabelPt = labels.includes('兼职') || labels.includes('远程') || labels.includes('居家');
+      const cleanedJd = jd.replace(JD_MANAGE_FREELANCER_REGEX, '');
+      const hasStrongRemoteJd = Boolean(includesAny(cleanedJd, ['不坐班', '无需坐班', '不用坐班', '远程办公', '居家办公', '可远程', '全远程', '招聘兼职', '可兼职', '支持兼职']));
+      if (hiK >= 5 && !hasLabelPt && !hasStrongRemoteJd) {
+        return `常规全职月薪（${job.salary}）`;
+      }
+    }
+    return '';
+  }
+
+  /**
    * 判定工作性质（兼职 vs 全职）及地域（北京海淀）
+   * 铁律：任何外地全职（非北京且非明确兼职/远程）全部直接筛掉！
    */
   function evaluateWorkTypeAndLocation(job, cfg) {
     const title = normalizeText(job.jobName);
     const salary = normalizeText(job.salary);
     const jd = normalizeText(job.jobDescription);
+    const cleanedJd = jd.replace(JD_MANAGE_FREELANCER_REGEX, '');
     const labels = normalizeText([...(job.jobLabels || []), ...(job.skills || [])].join(' '));
     const city = normalizeText(job.cityName || job.city);
     const district = normalizeText(job.areaDistrict);
     const business = normalizeText(job.businessDistrict);
     const address = normalizeText(job.address);
     const fullLoc = [city, district, business, address].filter(Boolean).join(' ');
+    const isBeijing = city.includes('北京') || fullLoc.includes('北京');
 
-    // 1. 检测兼职信号
+    // 1. 先检查是否为明确的全职坐班岗位
+    const fullTimeSignal = detectFullTimeOnSite(job);
+
+    // 2. 检测兼职信号（排除“管理/对接兼职写手”等误导词）
     const hasPartTimeTitle = Boolean(includesAny(title, PART_TIME_TITLE_KEYWORDS));
     const hasPartTimeSalary = PART_TIME_SALARY_REGEX.test(salary);
     const hasPartTimeLabel = labels.includes('兼职') || labels.includes('远程') || labels.includes('居家');
-    const hasPartTimeJd = Boolean(includesAny(jd, PART_TIME_JD_POSITIVE));
-    const hasNoPartTimeJd = Boolean(includesAny(jd, PART_TIME_JD_NEGATIVE));
-
-    const isPartTime = !hasNoPartTimeJd && (
-      hasPartTimeTitle ||
-      hasPartTimeSalary ||
-      hasPartTimeLabel ||
-      hasPartTimeJd
+    const hasPartTimeJd = Boolean(includesAny(cleanedJd, PART_TIME_JD_POSITIVE));
+    const hasNoPartTimeJd = Boolean(
+      includesAny(jd.replace(/(?:无需|不需要|不用|不必|无须)坐班/g, ''), PART_TIME_JD_NEGATIVE)
     );
+
+    const isPartTime =
+      !hasNoPartTimeJd &&
+      !fullTimeSignal &&
+      (hasPartTimeTitle || hasPartTimeSalary || hasPartTimeLabel || hasPartTimeJd);
 
     if (isPartTime) {
       if (!cfg.allowPartTime) {
@@ -459,19 +537,19 @@
       };
     }
 
-    // 2. 非兼职 => 按全职处理，严格限定「北京市海淀区」
-    if (!cfg.allowHaidianFullTime) {
-      return { pass: false, workType: 'full_time', reason: '已关闭全职岗位投递' };
-    }
-
-    const isBeijing = city.includes('北京') || fullLoc.includes('北京');
+    // 3. 非兼职 => 按全职处理：外地全职一律直接筛掉！
     if (!isBeijing) {
-      const displayCity = job.cityName || job.address || '未知城市';
+      const displayCity = job.cityName || job.address || '外地';
+      const detailHint = fullTimeSignal ? `，${fullTimeSignal}` : '';
       return {
         pass: false,
         workType: 'full_time',
-        reason: `全职非北京（${displayCity}）`
+        reason: `外地全职跳过（${displayCity}${detailHint}）`
       };
+    }
+
+    if (!cfg.allowHaidianFullTime) {
+      return { pass: false, workType: 'full_time', reason: '已关闭全职岗位投递' };
     }
 
     const isHaidian =
@@ -680,11 +758,21 @@
       }
     }
 
-    // 4. 地域/兼职初筛：若标题/薪资暂未体现兼职，但属于公众号强词或 AI编辑/撰稿类，仍展开 JD 核实是否支持兼职/远程
+    // 4. 地域/兼职初筛：外地且已有明显全职信号（五险一金/13薪/常规高月薪且无兼职词）直接在列表层筛掉，不浪费点击
     const locPreview = evaluateWorkTypeAndLocation(job, cfg);
     if (!locPreview.pass) {
+      const cityStr = normalizeText([job.cityName, job.city, job.address].join(' '));
+      const isBeijing = cityStr.includes('北京');
+      const fullTimeSignal = detectFullTimeOnSite(job);
+
+      if (!isBeijing && fullTimeSignal) {
+        return { pass: false, needsDetail: false, reason: locPreview.reason, stage: 'list' };
+      }
+
+      // 若是未标薪资/面议或低K薪资且未发现全职信号，允许点开 JD 核实是否支持兼职/远程
       const worthCheckPartTimeInJd =
         cfg.allowPartTime &&
+        !fullTimeSignal &&
         (Boolean(strongHit) ||
           Boolean(includesAny(title, ['ai编辑', 'ai内容', 'ai撰稿', '撰稿', '写手', '约稿', '供稿'])));
       if (worthCheckPartTimeInJd) {

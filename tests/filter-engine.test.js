@@ -96,6 +96,40 @@ const partTimeOnlyCases = [
       jobDescription: '远程兼职，负责AI工具测评与大模型公众号文章撰写。'
     },
     expectPass: true
+  },
+  {
+    name: '[外地全职拦截] 上海8-12K五险一金公众号编辑（JD提了对接兼职写手/稿费）-> 应当直接筛掉',
+    job: {
+      jobName: '公众号编辑',
+      salary: '8-12K',
+      cityName: '上海',
+      areaDistrict: '浦东新区',
+      welfareList: ['五险一金', '年终奖', '带薪年假'],
+      jobDescription: '负责互联网科技公众号内容运营，对接外部兼职写手并核算稿费，早九晚六，周末双休。'
+    },
+    expectPass: false
+  },
+  {
+    name: '[外地全职拦截] 深圳10-15K·13薪AI公众号运营 -> 应当直接筛掉',
+    job: {
+      jobName: 'AI公众号运营',
+      salary: '10-15K·13薪',
+      cityName: '深圳',
+      areaDistrict: '南山区',
+      jobDescription: '负责AI大模型公众号日常撰写与排版，入职缴纳社保。'
+    },
+    expectPass: false
+  },
+  {
+    name: '[外地全职拦截] 成都6-9K教育公众号编辑（标题无兼职、JD写试用期朝九晚六）-> 应当直接筛掉',
+    job: {
+      jobName: '公众号编辑',
+      salary: '6-9K',
+      cityName: '成都',
+      areaDistrict: '高新区',
+      jobDescription: '负责教育类公众号推文撰写与排版，试用期2个月，朝九晚六。'
+    },
+    expectPass: false
   }
 ];
 
