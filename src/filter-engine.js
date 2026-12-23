@@ -73,8 +73,8 @@
     allowPartTime: true,
     // 是否允许北京海淀区全职（当前默认关闭：先只投兼职，需要时可随时勾选开启）
     allowHaidianFullTime: false,
-    // 行业方向限制：仅限 AI/科技、互联网、教育三大方向，排除医院/医美/房产等偏门行业
-    restrictDomains: true,
+    // 行业方向限制：默认屏蔽医院/医美/房产/餐饮等偏门行业；若开启「仅限三大主赛道白名单」，未写明赛道的通用兼职也会被跳过
+    restrictDomains: false,
     allowDomainAI: true,
     allowDomainInternet: true,
     allowDomainEducation: true,
@@ -213,9 +213,8 @@
   const PART_TIME_SALARY_REGEX = /(元\/天|元\/时|元\/小时|元\/篇|元\/次|元\/周|元\/千字|\/天|\/时|\/篇|\/次)/i;
 
   const PART_TIME_JD_POSITIVE = [
-    '招聘兼职', '招兼职', '兼职岗位', '兼职编辑', '兼职运营', '兼职撰稿', '兼职写手', '可兼职', '支持兼职', '接受兼职',
-    '不坐班', '无需坐班', '不用坐班', '远程办公', '居家办公', '线上办公', '可远程', '全远程',
-    '按篇结算', '按篇计费', '按字数', '长期约稿', '自由撰稿', '线上兼职'
+    '兼职', '不坐班', '无需坐班', '不用坐班', '远程办公', '居家办公', '线上办公',
+    '可远程', '全远程', '远程', '居家', '按篇结算', '按篇计费', '按字数', '长期约稿', '自由撰稿', '稿费'
   ];
 
   const PART_TIME_JD_NEGATIVE = [
@@ -224,7 +223,7 @@
   ];
 
   // 明显的“管理/对接外部兼职作者”误导句（属于全职岗位职责，不能把岗位本身误判为兼职）
-  const JD_MANAGE_FREELANCER_REGEX = /(?:对接|管理|招募|统筹|审核|联络|维护|寻找|培养|核算|发放)(?:外部|线上)?(?:兼职|写手|作者|撰稿|稿费)/g;
+  const JD_MANAGE_FREELANCER_REGEX = /(?:对接|管理|招募|统筹|审核|联络|维护|寻找|培养|核算|发放)(?:外部|线上)?(?:兼职|写手|作者|撰稿|稿费)[^，。；;\n]*/g;
 
   // 福利列表中的典型全职坐班信号
   const FULL_TIME_WELFARE_KEYWORDS = [
@@ -281,7 +280,7 @@
     '餐饮', '火锅', '奶茶', '酒店', '民宿', '旅游', '景区', '婚纱', '婚庆', '美发', '美甲',
     '足浴', '健身房', '宠物医院', '宠物店', '商超', '百货', '美容护肤', '化妆品店',
     // 重工业/农林牧渔/化工/物流/汽修
-    '化工', '煤炭', '矿业', '钢铁', '冶金', '纺织', '服装厂', '农牧', '养殖', '饲料', '化肥',
+    '石油化工', '精细化工', '化工材料', '化工厂', '煤炭', '矿业', '钢铁', '冶金', '纺织', '服装厂', '农牧', '养殖', '饲料', '化肥',
     '农药', '兽药', '货运', '物流', '快递', '仓储', '汽修', '4s店', '驾校', '五金', '机械制造',
     // 偏门金融/玄学/婚恋/烟酒珠宝
     '催收', '网贷', '助贷', '典当', '保险代理', '寿险', '财险', '风水', '命理', '算命',
@@ -458,9 +457,19 @@
     if (/·\d+薪/.test(salary)) {
       return `薪资含年薪制（${job.salary}）`;
     }
-    // 3. 福利标签含五险一金/年终奖/带薪年假等全职福利（标题未明确写兼职/远程时）
+    // 3. 福利标签含五险一金/年终奖/带薪年假等全职福利
+    // 注意：Boss直聘常自动把公司默认福利挂到兼职岗上，因此仅在非兼职标题、非按天/篇计价、且非 2-4K 低月薪兼职区间时判定为全职
+    const kMatchForWelfare = salary.match(/(\d+(?:\.\d+)?)\s*(?:[-~至到]\s*(\d+(?:\.\d+)?))?\s*k/);
+    const mMatchForWelfare = salary.match(/(\d+(?:\.\d+)?)\s*(?:[-~至到]\s*(\d+(?:\.\d+)?))?\s*元\s*\/?\s*月/);
+    const monthlyHi = kMatchForWelfare
+      ? Math.max(parseFloat(kMatchForWelfare[1]), kMatchForWelfare[2] ? parseFloat(kMatchForWelfare[2]) : parseFloat(kMatchForWelfare[1])) * 1000
+      : mMatchForWelfare
+      ? Math.max(parseFloat(mMatchForWelfare[1]), mMatchForWelfare[2] ? parseFloat(mMatchForWelfare[2]) : parseFloat(mMatchForWelfare[1]))
+      : 0;
+    const isLowMonthlyPartTimeRange = monthlyHi >= 1500 && monthlyHi <= 4500;
+
     const welfareHit = includesAny(welfare, FULL_TIME_WELFARE_KEYWORDS);
-    if (welfareHit && !explicitPartTimeTitle && !hasPartTimeSalary) {
+    if (welfareHit && !explicitPartTimeTitle && !hasPartTimeSalary && !isLowMonthlyPartTimeRange) {
       return `含全职福利「${welfareHit}」`;
     }
     // 4. JD 含明确拒绝兼职或必须坐班（先剔除“无需坐班/不需要坐班/不坐班”防止子串误匹配）
@@ -589,10 +598,24 @@
 
     const salaryRaw = String(job.salary || '').trim();
     const jdRaw = stage === 'detail' ? String(job.jobDescription || '') : '';
-    const checkText = `${salaryRaw} ${jdRaw}`;
 
-    // 1. 检查单条/单篇/单次/千字低价（同时扫描薪资栏与 JD 正文，如“5元/篇”“10元一条”“单条20元”“15元/千字”）
+    // 判断薪资栏本身是否已明确标出合格月薪（如 2-3K、2000-3000元/月）
+    let headerMonthlyHi = null;
+    if (salaryRaw) {
+      const hk = salaryRaw.match(/(\d+(?:\.\d+)?)\s*(?:[-~至到]\s*(\d+(?:\.\d+)?))?\s*[kK]/);
+      const hm = salaryRaw.match(/(\d+(?:\.\d+)?)\s*(?:[-~至到]\s*(\d+(?:\.\d+)?))?\s*元\s*\/?\s*月/);
+      if (hk) {
+        headerMonthlyHi = Math.max(parseFloat(hk[1]), hk[2] ? parseFloat(hk[2]) : parseFloat(hk[1])) * 1000;
+      } else if (hm) {
+        headerMonthlyHi = Math.max(parseFloat(hm[1]), hm[2] ? parseFloat(hm[2]) : parseFloat(hm[1]));
+      }
+    }
+
+    // 1. 检查单条/单篇/单次/千字低价（如“5元/篇”“10元一条”“单条20元”“15元/千字”）
+    // 若薪资栏已明确给出 >= minMonthly 的月薪（如 2-3K / 2000-3000元/月），则跳过 JD 里的单篇小额奖金词，避免误杀
     if (minUnit > 0) {
+      const unitCheckText =
+        headerMonthlyHi !== null && headerMonthlyHi >= minMonthly ? salaryRaw : `${salaryRaw} ${jdRaw}`;
       const unitPatterns = [
         /(\d+(?:\.\d+)?)\s*(?:[-~至到]\s*(\d+(?:\.\d+)?))?\s*(?:元|块|rmb|￥)\s*(?:\/|每|一)?\s*(?:篇|条|次|稿|千字)/gi,
         /(?:单条|单篇|每篇|每条|一篇|一条|每稿)\s*(?:约|仅|给|发|为|[:：])?\s*(\d+(?:\.\d+)?)\s*(?:[-~至到]\s*(\d+(?:\.\d+)?))?\s*(?:元|块)/gi
@@ -600,7 +623,7 @@
       let highestUnitFound = null;
       for (const re of unitPatterns) {
         let m;
-        while ((m = re.exec(checkText)) !== null) {
+        while ((m = re.exec(unitCheckText)) !== null) {
           const v1 = parseFloat(m[1]);
           const v2 = m[2] ? parseFloat(m[2]) : v1;
           const hi = Math.max(v1, v2);

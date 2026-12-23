@@ -98,6 +98,32 @@ const partTimeOnlyCases = [
     expectPass: true
   },
   {
+    name: '[2000-3000兼职放行] 外地2-3K通用兼职公众号编辑（未写具体赛道但非偏门、挂公司默认五险一金）-> 应当通过',
+    job: {
+      jobName: '公众号编辑',
+      brandName: '杭州星河文化工作室',
+      brandIndustry: '广告/公关/会展',
+      salary: '2-3K',
+      cityName: '杭州',
+      areaDistrict: '滨江区',
+      welfareList: ['五险一金', '年终奖'],
+      jobDescription: '兼职，居家办公，每天写1-2篇微信公众号文章，会秀米排版，月薪2000-3000元，阅读量高还有单篇20元奖金。'
+    },
+    expectPass: true
+  },
+  {
+    name: '[2000-3000兼职放行] 2000-3000元/月 兼职公众号运营 -> 应当通过',
+    job: {
+      jobName: '兼职公众号运营',
+      brandName: '广州某新媒体工作室',
+      salary: '2000-3000元/月',
+      cityName: '广州',
+      areaDistrict: '天河区',
+      jobDescription: '远程办公，负责公众号日常推文撰写和排版。'
+    },
+    expectPass: true
+  },
+  {
     name: '[外地全职拦截] 上海8-12K五险一金公众号编辑（JD提了对接兼职写手/稿费）-> 应当直接筛掉',
     job: {
       jobName: '公众号编辑',

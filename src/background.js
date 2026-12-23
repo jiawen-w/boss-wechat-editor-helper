@@ -4,7 +4,7 @@
  */
 
 const STORAGE_KEYS = {
-  CONFIG: 'weh_config_v2',
+  CONFIG: 'weh_config_v3',
   APPLIED: 'weh_applied_v1',
   TODAY_STATS: 'weh_today_stats_v1',
   QUEUE_RUN: 'weh_queue_run_v1',
