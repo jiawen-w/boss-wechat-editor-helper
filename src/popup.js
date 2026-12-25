@@ -79,7 +79,7 @@
     document.getElementById('cfg-dedupSameCompany').checked = Boolean(cfg.dedupSameCompany);
     document.getElementById('cfg-dailyAutoEnabled').checked = cfg.dailyAutoEnabled !== false;
     document.getElementById('cfg-dailyAutoTime').value = cfg.dailyAutoTime || '09:30';
-    document.getElementById('cfg-minMonthlySalary').value = cfg.minMonthlySalary ?? 2000;
+    document.getElementById('cfg-minMonthlySalary').value = cfg.minMonthlySalary ?? 1000;
     document.getElementById('cfg-minPerArticlePrice').value = cfg.minPerArticlePrice ?? 50;
     document.getElementById('cfg-dailyLimit').value = cfg.dailyLimit;
     document.getElementById('cfg-maxScanJobs').value = cfg.maxScanJobs ?? 300;

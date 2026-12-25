@@ -65,10 +65,10 @@ const partTimeOnlyCases = [
     expectPass: false
   },
   {
-    name: '[薪资拦截] 月薪800-1500元/月不足2000 -> 应当拒绝',
+    name: '[薪资拦截] 月薪500-800元/月不足1000 -> 应当拒绝',
     job: {
       jobName: '兼职公众号运营',
-      salary: '800-1500元/月',
+      salary: '500-800元/月',
       cityName: '北京',
       areaDistrict: '海淀区',
       jobDescription: '教育类公众号远程兼职运营排版。'
@@ -76,10 +76,43 @@ const partTimeOnlyCases = [
     expectPass: false
   },
   {
-    name: '[薪资拦截] 日薪30-50元/天折算月综合不足2000 -> 应当拒绝',
+    name: '[薪资放行] 月薪1200-1800元/月超过1000的兼职公众号运营 -> 应当通过',
+    job: {
+      jobName: '兼职公众号运营',
+      salary: '1200-1800元/月',
+      cityName: '北京',
+      areaDistrict: '朝阳区',
+      jobDescription: '教育类公众号远程兼职运营排版。'
+    },
+    expectPass: true
+  },
+  {
+    name: '[运营兼职放行] 1500-2500元/月 兼职新媒体运营（未在JD写公众号三个字）-> 应当通过',
+    job: {
+      jobName: '兼职新媒体运营',
+      salary: '1500-2500元/月',
+      cityName: '杭州',
+      areaDistrict: '西湖区',
+      jobDescription: '远程办公，负责公司自媒体账号日常内容运营、文章更新和粉丝互动。'
+    },
+    expectPass: true
+  },
+  {
+    name: '[运营兼职放行] 1-2K 线上运营兼职（自媒体/AI方向）-> 应当通过',
+    job: {
+      jobName: '线上运营兼职',
+      salary: '1-2K',
+      cityName: '上海',
+      areaDistrict: '徐汇区',
+      jobDescription: '居家兼职，负责AI工具账号日常运营与内容发布。'
+    },
+    expectPass: true
+  },
+  {
+    name: '[薪资拦截] 日薪20-30元/天折算月综合不足1000 -> 应当拒绝',
     job: {
       jobName: '兼职公众号编辑',
-      salary: '30-50元/天',
+      salary: '20-30元/天',
       cityName: '成都',
       areaDistrict: '高新区',
       jobDescription: '互联网公众号兼职写稿排版。'

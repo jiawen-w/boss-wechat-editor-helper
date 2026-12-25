@@ -82,11 +82,11 @@
     excludeIntern: true,
     // 是否排除猎头岗位
     excludeHeadhunter: true,
-    // 薪资与稿费下限：月综合至少 2000 元，单篇/单条至少 50 元（过滤 5元/10元/20元 廉价单）
-    minMonthlySalary: 2000,
+    // 薪资与稿费下限：月综合至少 1000 元，单篇/单条至少 50 元（过滤 5元/10元/20元 廉价单）
+    minMonthlySalary: 1000,
     minPerArticlePrice: 50,
-    // 是否排除“较久未活跃”的 Boss
-    excludeInactiveBoss: true,
+    // 是否排除“较久未活跃”的 Boss（默认关闭，避免漏掉低频登录的兼职雇主）
+    excludeInactiveBoss: false,
     // 是否开启同公司去重（同一家公司只投一次）
     dedupSameCompany: true,
     // 每日最大自动投递数
@@ -133,7 +133,7 @@
     '推文写手'
   ];
 
-  // 标题泛化但可能是公众号编辑的候选词（必须经 JD 二次强验证）
+  // 标题泛化但可能是公众号/内容/运营兼职的候选词
   const TITLE_CANDIDATE_EDITORIAL_KEYWORDS = [
     '新媒体编辑',
     '新媒体运营',
@@ -141,9 +141,21 @@
     '新媒体内容',
     '新媒体采编',
     '新媒体主笔',
+    '自媒体运营',
+    '自媒体编辑',
+    '账号运营',
+    '内容运营',
+    '文案运营',
+    '社媒运营',
+    'ai运营',
+    '兼职运营',
+    '运营兼职',
+    '线上运营',
+    '远程运营',
     '内容编辑',
     '文字编辑',
     '文案编辑',
+    '文案策划',
     '资深编辑',
     '执行编辑',
     '专题编辑',
@@ -152,7 +164,6 @@
     '写手',
     '约稿',
     '供稿',
-    '内容运营',
     'ai编辑',
     'ai内容',
     '科技编辑',
@@ -466,7 +477,7 @@
       : mMatchForWelfare
       ? Math.max(parseFloat(mMatchForWelfare[1]), mMatchForWelfare[2] ? parseFloat(mMatchForWelfare[2]) : parseFloat(mMatchForWelfare[1]))
       : 0;
-    const isLowMonthlyPartTimeRange = monthlyHi >= 1500 && monthlyHi <= 4500;
+    const isLowMonthlyPartTimeRange = monthlyHi >= 1000 && monthlyHi <= 4500;
 
     const welfareHit = includesAny(welfare, FULL_TIME_WELFARE_KEYWORDS);
     if (welfareHit && !explicitPartTimeTitle && !hasPartTimeSalary && !isLowMonthlyPartTimeRange) {
@@ -766,18 +777,23 @@
       return { pass: false, needsDetail: false, reason: preSalary.reason, stage: 'list' };
     }
 
-    // 3. 岗位方向初筛：必须与公众号/新媒体编辑相关
+    // 3. 岗位方向初筛：公众号编辑、新媒体/内容/账号/AI 运营兼职均可
     const strongHit = includesAny(title, TITLE_STRONG_WECHAT_KEYWORDS);
     const candidateHit = includesAny(title, TITLE_CANDIDATE_EDITORIAL_KEYWORDS);
+    const hasPartTimeHintInTitle = Boolean(includesAny(title, PART_TIME_TITLE_KEYWORDS));
+    const isPartTimeOpsTitle =
+      hasPartTimeHintInTitle && (title.includes('运营') || title.includes('编辑') || title.includes('文案'));
 
     if (!strongHit) {
-      // 标题没有直接写“公众号”，先检查是否命中硬排除词
+      // 标题没有直接写“公众号”，先检查是否命中硬排除词（兼职运营允许包含小红书/知乎/头条/私域/社群多平台运营）
       const hardEx = includesAny(title, TITLE_HARD_EXCLUDE_KEYWORDS);
-      if (hardEx) {
-        return { pass: false, needsDetail: false, reason: `非公众号编辑岗位（含「${hardEx}」）`, stage: 'list' };
+      const multiPlatformOpsAllowed =
+        isPartTimeOpsTitle && ['小红书', '知乎运营', '头条运营', '百家号', '私域', '社群'].includes(hardEx);
+      if (hardEx && !multiPlatformOpsAllowed) {
+        return { pass: false, needsDetail: false, reason: `非目标运营/编辑岗位（含「${hardEx}」）`, stage: 'list' };
       }
-      if (!candidateHit) {
-        return { pass: false, needsDetail: false, reason: '标题与公众号编辑无关', stage: 'list' };
+      if (!candidateHit && !isPartTimeOpsTitle) {
+        return { pass: false, needsDetail: false, reason: '标题与公众号/运营编辑无关', stage: 'list' };
       }
     }
 
@@ -792,12 +808,9 @@
         return { pass: false, needsDetail: false, reason: locPreview.reason, stage: 'list' };
       }
 
-      // 若是未标薪资/面议或低K薪资且未发现全职信号，允许点开 JD 核实是否支持兼职/远程
+      // 若未发现全职信号且属于公众号/运营/编辑候选词，允许点开 JD 核实是否支持兼职/远程
       const worthCheckPartTimeInJd =
-        cfg.allowPartTime &&
-        !fullTimeSignal &&
-        (Boolean(strongHit) ||
-          Boolean(includesAny(title, ['ai编辑', 'ai内容', 'ai撰稿', '撰稿', '写手', '约稿', '供稿'])));
+        cfg.allowPartTime && !fullTimeSignal && (Boolean(strongHit) || Boolean(candidateHit) || isPartTimeOpsTitle);
       if (worthCheckPartTimeInJd) {
         return {
           pass: true,
@@ -853,63 +866,7 @@
       };
     }
 
-    // 2. 终审：岗位必须明确聚焦公众号编辑/运营
-    const strongTitleHit = includesAny(title, TITLE_STRONG_WECHAT_KEYWORDS);
-    const jdWechatHit = includesAny(jd, JD_WECHAT_CORE_KEYWORDS);
-    const jdEditorialCount = countMatches(jd, JD_EDITORIAL_ACTION_KEYWORDS);
-    const jdVideoHeavyCount = countMatches(jd, JD_VIDEO_HEAVY_KEYWORDS);
-
-    if (!strongTitleHit && !jdWechatHit) {
-      return {
-        pass: false,
-        reason: '标题与 JD 均未提及公众号',
-        workType: 'unknown',
-        locationTag: '',
-        isAI: isAIDirection(job),
-        score: 0
-      };
-    }
-
-    // 如果标题只是泛“新媒体运营/内容运营”且没写公众号，严格模式下必须确认：
-    // - JD 明确提及公众号
-    // - JD 包含写作/编辑/排版职责
-    // - JD 不能被视频剪辑/直播/投放/小红书种草主导
-    if (!strongTitleHit && cfg.strictMode) {
-      if (jdEditorialCount === 0) {
-        return {
-          pass: false,
-          reason: 'JD 虽提公众号但无编辑/撰稿/排版职责',
-          workType: 'unknown',
-          locationTag: '',
-          isAI: isAIDirection(job),
-          score: 0
-        };
-      }
-      if (jdVideoHeavyCount >= 2 && countMatches(jd, ['公众号', '微信公众号', '公号']) < 2) {
-        return {
-          pass: false,
-          reason: 'JD 以短视频/直播/投放为主，非纯公众号编辑',
-          workType: 'unknown',
-          locationTag: '',
-          isAI: isAIDirection(job),
-          score: 0
-        };
-      }
-    }
-
-    // 即使标题写了公众号，如果 JD 完全是直播/剪辑为主且毫无文字编辑职责，也拦截
-    if (jd && jdVideoHeavyCount >= 3 && jdEditorialCount === 0) {
-      return {
-        pass: false,
-        reason: 'JD 实际为短视频/直播岗位，跳过',
-        workType: 'unknown',
-        locationTag: '',
-        isAI: isAIDirection(job),
-        score: 0
-      };
-    }
-
-    // 3. 终审：兼职 OR 北京海淀全职
+    // 2. 先判定工作性质与地域（兼职 vs 全职）
     const locRes = evaluateWorkTypeAndLocation(job, cfg);
     if (!locRes.pass) {
       return {
@@ -923,7 +880,67 @@
       };
     }
 
-    // 4. 终审：行业方向必须符合 AI / 互联网 / 教育，排除医院等偏门行业
+    // 3. 终审：岗位职责核验
+    // - 兼职岗位：放宽为「公众号编辑 + 各类新媒体/内容/账号/AI运营兼职」均可投，只拦纯剪辑/直播/带货
+    // - 全职岗位：严格要求必须明确聚焦公众号编辑/撰稿/排版
+    const strongTitleHit = includesAny(title, TITLE_STRONG_WECHAT_KEYWORDS);
+    const jdWechatHit = includesAny(jd, JD_WECHAT_CORE_KEYWORDS);
+    const jdEditorialCount = countMatches(jd, JD_EDITORIAL_ACTION_KEYWORDS);
+    const jdVideoHeavyCount = countMatches(jd, JD_VIDEO_HEAVY_KEYWORDS);
+    const isPartTimeJob = locRes.workType === 'part_time';
+
+    if (!isPartTimeJob) {
+      if (!strongTitleHit && !jdWechatHit) {
+        return {
+          pass: false,
+          reason: '全职岗位标题与 JD 均未提及公众号',
+          workType: locRes.workType,
+          locationTag: '',
+          domainTags: [],
+          isAI: isAIDirection(job),
+          score: 0
+        };
+      }
+      if (!strongTitleHit && cfg.strictMode) {
+        if (jdEditorialCount === 0) {
+          return {
+            pass: false,
+            reason: 'JD 虽提公众号但无编辑/撰稿/排版职责',
+            workType: locRes.workType,
+            locationTag: '',
+            domainTags: [],
+            isAI: isAIDirection(job),
+            score: 0
+          };
+        }
+        if (jdVideoHeavyCount >= 2 && countMatches(jd, ['公众号', '微信公众号', '公号']) < 2) {
+          return {
+            pass: false,
+            reason: 'JD 以短视频/直播/投放为主，非纯公众号编辑',
+            workType: locRes.workType,
+            locationTag: '',
+            domainTags: [],
+            isAI: isAIDirection(job),
+            score: 0
+          };
+        }
+      }
+    }
+
+    // 无论兼职还是全职，如果 JD 完全是直播/剪辑/拍摄为主且毫无文字/运营职责，拦截
+    if (jd && jdVideoHeavyCount >= 3 && jdEditorialCount === 0 && !jd.includes('运营')) {
+      return {
+        pass: false,
+        reason: 'JD 实际为短视频/直播剪辑岗位，跳过',
+        workType: locRes.workType,
+        locationTag: '',
+        domainTags: [],
+        isAI: isAIDirection(job),
+        score: 0
+      };
+    }
+
+    // 4. 终审：行业方向核验（排除医院/医美/房产等偏门行业）
     const domainRes = evaluateDomain(job, cfg, 'detail');
     if (!domainRes.pass) {
       return {
@@ -960,7 +977,13 @@
 
     return {
       pass: true,
-      reason: `${locRes.locationTag}${domainStr} · ${strongTitleHit ? `标题命中「${strongTitleHit}」` : `JD明确公众号编辑`}`,
+      reason: `${locRes.locationTag}${domainStr} · ${
+        strongTitleHit
+          ? `标题命中「${strongTitleHit}」`
+          : jdWechatHit
+          ? 'JD明确公众号编辑'
+          : '运营/内容兼职符合'
+      }`,
       workType: locRes.workType,
       locationTag: locRes.locationTag,
       domainTags: domainRes.domainTags,
